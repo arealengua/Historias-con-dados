@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Story Cubes & Editor</title>
+    <style>
+        :root {
+            --bg-color: #f0f4f8;
+            --die-bg: #ffffff;
+            --text-color: #333333;
+            --primary: #007aff;
+            --success: #34c759;
+            --danger: #ff3b30;
+        }
+
+        body {
+            font-family: -apple-system, system-ui, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0; padding: 20px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        /* --- Layout --- */
+        .main-container {
+            display: flex; gap: 30px; max-width: 1200px; width: 100%;
+            flex-wrap: wrap; justify-content: center;
+        }
+
+        .game-side { flex: 1; min-width: 350px; }
+        .editor-side { flex: 2; min-width: 350px; background: white; padding: 20px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); }
+
+        /* --- Dados --- */
+        .dice-container { display: flex; gap: 15px; justify-content: center; margin-bottom: 20px; }
+        .die {
+            width: 100px; height: 100px; background: var(--die-bg); border-radius: 15px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1); display: flex; flex-direction: column;
+            align-items: center; justify-content: center; cursor: pointer; transition: 0.1s;
+        }
+        .die:active { transform: scale(0.9); }
+        .spinning { animation: spin 0.6s infinite; pointer-events: none; }
+        @keyframes spin { 0% { transform: rotate(0); } 100% { transform: rotate(360deg); } }
+        .die-icon { font-size: 2.5rem; }
+        .die-text { font-size: 0.8rem; font-weight: bold; margin-top: 5px; }
+
+        /* --- Editor --- */
+        textarea {
+            width: 100%; height: 200px; border: 1px solid #ddd; border-radius: 10px;
+            padding: 15px; font-size: 1rem; resize: vertical; box-sizing: border-box;
+            margin-bottom: 10px;
+        }
+
+        .preview-area {
+            width: 100%; min-height: 50px; padding: 15px; border-radius: 10px;
+            background: #f9f9f9; border: 1px dashed #ccc; box-sizing: border-box;
+            text-align: left; line-height: 1.6; margin-top: 10px;
+        }
+
+        .error-word { color: var(--danger); font-weight: bold; text-decoration: underline; }
+
+        /* --- Botones --- */
+        button {
+            padding: 10px 20px; border-radius: 8px; border: none; font-weight: bold;
+            cursor: pointer; transition: 0.2s;
+        }
+        .btn-blue { background: var(--primary); color: white; }
+        .btn-green { background: var(--success); color: white; }
+        .btn-outline { background: transparent; border: 1px solid var(--primary); color: var(--primary); }
+        button:hover { opacity: 0.8; }
+
+        /* --- Temporizador --- */
+        .timer-box {
+            background: #e6edf5; padding: 15px; border-radius: 15px; margin-top: 20px;
+        }
+        .timer-display { font-size: 2rem; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>Story Cubes Pro ✍️</h1>
+
+    <div class="main-container">
+        
+        <div class="game-side">
+            <div class="dice-container">
+                <div class="die" id="die-character" onclick="rollDie('character')">
+                    <div class="die-icon">🧍</div>
+                    <div class="die-text">Personaje</div>
+                </div>
+                <div class="die" id="die-setting" onclick="rollDie('setting')">
+                    <div class="die-icon">🌍</div>
+                    <div class="die-text">Escenario</div>
+                </div>
+                <div class="die" id="die-villain" onclick="rollDie('villain')">
+                    <div class="die-icon">👹</div>
+                    <div class="die-text">Villano</div>
+                </div>
+            </div>
+            <button class="btn-blue" style="width: 100%" onclick="rollAll()">Girar Todo</button>
+
+            <div class="timer-box">
+                <div class="timer-display" id="timer-display">05:00</div>
+                <div style="margin: 10px 0;">
+                    <input type="number" id="input-min" value="5" style="width: 40px"> min
+                </div>
+                <button class="btn-green" id="btn-start" onclick="startTimer()">Iniciar</button>
+                <button class="btn-outline" onclick="stopTimer()">Parar</button>
+            </div>
+        </div>
+
+        <div class="editor-side">
+            <h3>Escribe tu historia</h3>
+            <div style="margin-bottom: 10px;">
+                <input type="file" id="fileInput" style="display: none;" accept=".txt,.doc,.docx,.pdf" onchange="loadFile(event)">
+                <button class="btn-outline" onclick="document.getElementById('fileInput').click()">📂 Cargar Archivo</button>
+            </div>
+            
+            <textarea id="editor" placeholder="Había una vez..."></textarea>
+            
+            <div style="display: flex; gap: 10px;">
+                <button class="btn-blue" onclick="checkSpelling()">🔍 Corregir Ortografía</button>
+                <button onclick="document.getElementById('editor').value = ''">Limpiar</button>
+            </div>
+
+            <div id="preview" class="preview-area" title="Vista previa de corrección">
+                Los errores resaltados aparecerán aquí...
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- CONFIGURACIÓN DADOS ---
+        const diceData = {
+            character: [{icon:'🧙‍♂️',text:'Mago'},{icon:'🕵️‍♀️',text:'Detective'},{icon:'🤖',text:'Robot'},{icon:'🥷',text:'Ninja'},{icon:'👽',text:'Alienígena'},{icon:'🤠',text:'Vaquero'}],
+            setting: [{icon:'🏰',text:'Castillo'},{icon:'🚀',text:'Espacio'},{icon:'🏝️',text:'Isla'},{icon:'🏙️',text:'Ciudad'},{icon:'🌲',text:'Bosque'},{icon:'🏚️',text:'Ruinas'}],
+            villain: [{icon:'🐉',text:'Dragón'},{icon:'🧟',text:'Zombi'},{icon:'🧛',text:'Vampiro'},{icon:'🏴‍☠️',text:'Pirata'},{icon:'🤡',text:'Payaso'},{icon:'👁️',text:'Monstruo'}]
+        };
+
+        function rollDie(type) {
+            const el = document.getElementById(`die-${type}`);
+            el.classList.add('spinning');
+            setTimeout(() => {
+                el.classList.remove('spinning');
+                const res = diceData[type][Math.floor(Math.random()*6)];
+                el.querySelector('.die-icon').textContent = res.icon;
+                el.querySelector('.die-text').textContent = res.text;
+            }, 800);
+        }
+        function rollAll() { rollDie('character'); rollDie('setting'); rollDie('villain'); }
+
+        // --- TEMPORIZADOR CON AUDIO SINTETIZADO ---
+        let timerInterval;
+        let timeLeft = 0;
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function beep(freq, duration) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.frequency.value = freq;
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function startTimer() {
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            clearInterval(timerInterval);
+            timeLeft = parseInt(document.getElementById('input-min').value) * 60;
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                let m = Math.floor(timeLeft/60).toString().padStart(2,'0');
+                let s = (timeLeft%60).toString().padStart(2,'0');
+                document.getElementById('timer-display').textContent = `${m}:${s}`;
+                
+                if(timeLeft === 60) beep(600, 1); // Aviso 1 min
+                if(timeLeft <= 0) { clearInterval(timerInterval); beep(400, 2); alert("¡Tiempo acabado!"); }
+            }, 1000);
+        }
+        function stopTimer() { clearInterval(timerInterval); }
+
+        // --- CARGA DE ARCHIVOS ---
+        function loadFile(event) {
+            const file = event.target.files[0];
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                // Para TXT es directo. Para DOCX/PDF en un entorno real usaríamos una librería como mammoth.js
+                // Aquí simulamos la lectura del texto plano del archivo.
+                document.getElementById('editor').value = e.target.result;
+            };
+            reader.readAsText(file);
+        }
+
+        // --- CORRECTOR ORTOGRÁFICO (SIMULADO POR DICCIONARIO) ---
+        // Lista de ejemplo de palabras correctas (en una app real esto sería una base de datos)
+        const dictionary = ["había", "una", "vez", "el", "la", "mago", "castillo", "dragón", "el", "en", "un", "y", "que", "su", "con"];
+
+        function checkSpelling() {
+            const text = document.getElementById('editor').value;
+            if(!text) return;
+            
+            // Separar palabras y limpiar puntuación básica
+            const words = text.split(/(\s+)/); 
+            const checkedHtml = words.map(word => {
+                if(/^\s+$/.test(word)) return word; // Mantener espacios
+                
+                const cleanWord = word.toLowerCase().replace(/[.,!?;:()]/g, "");
+                
+                // Simulación: Si la palabra tiene menos de 3 letras o está en nuestro "mini diccionario", es correcta.
+                // Si no, la marcamos como sospechosa (esto es para demostrar la funcionalidad visual).
+                // En una implementación profesional, aquí conectarías con una API de lenguaje.
+                const isLikelyCorrect = dictionary.includes(cleanWord) || cleanWord.length < 3;
+                
+                if (!isLikelyCorrect && cleanWord.length > 3) {
+                    return `<span class="error-word">${word}</span>`;
+                }
+                return word;
+            }).join("");
+
+            document.getElementById('preview').innerHTML = checkedHtml;
+        }
+    </script>
+</body>
+</html>
